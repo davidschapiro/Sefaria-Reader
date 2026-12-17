@@ -1,6 +1,6 @@
 import { Editor, Notice, Plugin, WorkspaceLeaf, requestUrl } from "obsidian";
 import { SefariaApi } from "./api";
-import { parseSefariaUrl } from "./refs";
+import { SefariaTarget, parseSefariaTarget } from "./refs";
 import { DEFAULT_SETTINGS, SefariaReaderSettings, SefariaSettingTab } from "./settings";
 import { SefariaView, VIEW_TYPE_SEFARIA } from "./view";
 
@@ -65,8 +65,12 @@ export default class SefariaReaderPlugin extends Plugin {
 			})
 		);
 
-		// obsidian://sefaria?ref=Genesis.1.1
+		// obsidian://sefaria?ref=Genesis.1.1, obsidian://sefaria?sheet=763659
 		this.registerObsidianProtocolHandler("sefaria", (params) => {
+			if (/^\d+$/.test(params.sheet ?? "")) {
+				void this.openTarget({ kind: "sheet", id: Number(params.sheet) });
+				return;
+			}
 			const ref = params.ref || params.q;
 			if (ref) void this.openQuery(ref);
 		});
@@ -111,6 +115,12 @@ export default class SefariaReaderPlugin extends Plugin {
 		await view?.openRef(ref);
 	}
 
+	async openTarget(target: SefariaTarget): Promise<void> {
+		const view = await this.activateView();
+		if (target.kind === "sheet") await view?.openSheet(target.id);
+		else await view?.openRef(target.ref);
+	}
+
 	async openQuery(query: string): Promise<void> {
 		const view = await this.activateView();
 		await view?.openQuery(query);
@@ -123,15 +133,15 @@ export default class SefariaReaderPlugin extends Plugin {
 		const line = editor.getLine(cursor.line);
 		for (const m of line.matchAll(URL_IN_TEXT)) {
 			const start = m.index ?? 0;
-			if (cursor.ch >= start && cursor.ch <= start + m[0].length && parseSefariaUrl(m[0])) return m[0];
+			if (cursor.ch >= start && cursor.ch <= start + m[0].length && parseSefariaTarget(m[0])) return m[0];
 		}
 		// cursor anywhere on a line with exactly one Sefaria link
-		const links = [...line.matchAll(URL_IN_TEXT)].map((m) => m[0]).filter((u) => parseSefariaUrl(u));
+		const links = [...line.matchAll(URL_IN_TEXT)].map((m) => m[0]).filter((u) => parseSefariaTarget(u));
 		return links.length === 1 ? links[0] : null;
 	}
 
 	/**
-	 * Route clicks on sefaria.org text links into the reader.
+	 * Route clicks on sefaria.org text links and source-sheet links into the reader.
 	 * Reading view renders real anchors; the editor opens links through window.open.
 	 */
 	private installLinkInterception(): void {
@@ -143,11 +153,11 @@ export default class SefariaReaderPlugin extends Plugin {
 				const target = evt.target as HTMLElement | null;
 				const a = target?.closest?.("a.external-link") as HTMLAnchorElement | null;
 				if (!a || a.closest(".sefaria-reader")) return;
-				const ref = parseSefariaUrl(a.getAttribute("href") ?? "");
-				if (!ref) return;
+				const link = parseSefariaTarget(a.getAttribute("href") ?? "");
+				if (!link) return;
 				evt.preventDefault();
 				evt.stopPropagation();
-				void this.openRef(ref);
+				void this.openTarget(link);
 			},
 			{ capture: true }
 		);
@@ -158,9 +168,9 @@ export default class SefariaReaderPlugin extends Plugin {
 		this.nativeOpen = native;
 		window.open = (url?: string | URL, target?: string, features?: string): Window | null => {
 			if (this.settings.interceptLinks && url) {
-				const ref = parseSefariaUrl(String(url));
-				if (ref) {
-					void this.openRef(ref);
+				const target = parseSefariaTarget(String(url));
+				if (target) {
+					void this.openTarget(target);
 					return null;
 				}
 			}

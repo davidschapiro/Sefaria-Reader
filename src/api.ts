@@ -104,6 +104,30 @@ export interface IndexRecord {
 	schema: SchemaNode;
 }
 
+/** One block of a source sheet, as the sheets API returns it. Only the fields the reader uses. */
+export interface SheetSource {
+	node?: number;
+	/** Library source: the sheet keeps its own copy of the text, as the author left it. */
+	ref?: string;
+	heRef?: string;
+	text?: { en?: string; he?: string };
+	/** The author's own text. */
+	outsideText?: string;
+	outsideBiText?: { en?: string; he?: string };
+	comment?: string;
+	/** Image, audio or video URL. */
+	media?: string;
+}
+
+export interface SheetResponse {
+	id: number;
+	title?: string;
+	summary?: string;
+	status?: string;
+	ownerName?: string;
+	sources: SheetSource[];
+}
+
 export class SefariaError extends Error {
 	status?: number;
 	/** True when Sefaria refused a book-level ref because the book has a complex structure. */
@@ -178,6 +202,13 @@ export class SefariaApi {
 			const oldest = this.textCache.keys().next().value;
 			if (oldest !== undefined) this.textCache.delete(oldest);
 		}
+		return data;
+	}
+
+	/** A source sheet by its number (public and unlisted sheets only: the plugin has no login). */
+	async getSheet(id: number): Promise<SheetResponse> {
+		const data = await this.json<SheetResponse>(`/api/sheets/${id}`);
+		if (!data || !Array.isArray(data.sources)) throw new SefariaError(`No sheet found with number ${id}.`);
 		return data;
 	}
 

@@ -2,7 +2,7 @@
  * Pure logic: Sefaria URL handling, Hebrew mark stripping, and turning
  * API responses into a flat list of displayable segments.
  */
-import type { Jagged, SchemaNode, SefariaApi, TextResponse, TextVersion } from "./api";
+import type { Jagged, SchemaNode, SefariaApi, SheetResponse, TextResponse, TextVersion } from "./api";
 
 const SEFARIA_HOSTS = new Set(["sefaria.org", "www.sefaria.org", "sefaria.org.il", "www.sefaria.org.il"]);
 
@@ -40,6 +40,111 @@ export function parseSefariaUrl(url: string): string | null {
 	}
 	if (RESERVED.has(ref.toLowerCase())) return null;
 	return ref;
+}
+
+/** Sheets live on voices.sefaria.org; old www.sefaria.org/sheets/… links redirect there. */
+const SHEET_HOSTS = new Set([...SEFARIA_HOSTS, "voices.sefaria.org"]);
+
+/**
+ * If `url` points at a source sheet (voices.sefaria.org/sheets/763659, www.sefaria.org/sheets/763659.3,
+ * with or without query), return the sheet number. Otherwise null.
+ */
+export function parseSheetUrl(url: string): number | null {
+	let u: URL;
+	try {
+		u = new URL(url.trim());
+	} catch {
+		return null;
+	}
+	if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+	if (!SHEET_HOSTS.has(u.hostname.toLowerCase())) return null;
+	const m = /^\/sheets\/(\d+)(?:\.\d+)?\/?$/.exec(u.pathname);
+	return m ? Number(m[1]) : null;
+}
+
+export function sheetUrl(id: number): string {
+	return `https://voices.sefaria.org/sheets/${id}`;
+}
+
+/** What a sheet link or a Sefaria text link opens in the reader. */
+export type SefariaTarget = { kind: "text"; ref: string } | { kind: "sheet"; id: number };
+
+export function parseSefariaTarget(url: string): SefariaTarget | null {
+	const id = parseSheetUrl(url);
+	if (id !== null) return { kind: "sheet", id };
+	const ref = parseSefariaUrl(url);
+	return ref ? { kind: "text", ref } : null;
+}
+
+/** One displayable block of a source sheet, in sheet order. */
+export type SheetItem =
+	| { kind: "source"; ref: string; heRef: string; he: string; en: string }
+	/** The author's own bilingual text. */
+	| { kind: "text"; he: string; en: string }
+	/** The author's own text (outsideText) or a comment: shown whatever the layout. */
+	| { kind: "own" | "comment"; html: string }
+	| { kind: "media"; url: string };
+
+export interface Sheet {
+	id: number;
+	title: string;
+	summary: string;
+	items: SheetItem[];
+}
+
+/** HTML that shows nothing ("<p></p>", whitespace, &nbsp;) counts as empty. */
+function html(s: string | undefined): string {
+	if (!s) return "";
+	const visible = s.replace(/<(?!img)[^>]*>/gi, "").replace(/&nbsp;|\s/g, "");
+	return visible ? s : "";
+}
+
+/** Turn the sheets API response into display blocks, keeping the author's text exactly as on the sheet. */
+export function sheetFromResponse(data: SheetResponse): Sheet {
+	const items: SheetItem[] = [];
+	for (const src of data.sources) {
+		if (src.ref) {
+			items.push({
+				kind: "source",
+				ref: src.ref,
+				heRef: src.heRef ?? "",
+				he: html(src.text?.he),
+				en: html(src.text?.en),
+			});
+		} else if (src.outsideBiText) {
+			const he = html(src.outsideBiText.he);
+			const en = html(src.outsideBiText.en);
+			if (he || en) items.push({ kind: "text", he, en });
+		} else if (src.outsideText !== undefined) {
+			const t = html(src.outsideText);
+			if (t) items.push({ kind: "own", html: t });
+		} else if (src.comment !== undefined) {
+			const t = html(src.comment);
+			if (t) items.push({ kind: "comment", html: t });
+		} else if (src.media && /^https:\/\//i.test(src.media)) {
+			items.push({ kind: "media", url: src.media });
+		}
+	}
+	return {
+		id: data.id,
+		title: plainTitle(data.title ?? "") || `Sheet ${data.id}`,
+		summary: data.summary ?? "",
+		items,
+	};
+}
+
+/** Sheet titles can carry HTML (<b>, &amp;); the tab and header want plain text. */
+function plainTitle(s: string): string {
+	return s
+		.replace(/<[^>]*>/g, "")
+		.replace(/&nbsp;/g, " ")
+		.replace(/&amp;/g, "&")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/\s+/g, " ")
+		.trim();
 }
 
 /** Canonical sefaria.org URL for a human-readable ref such as "Genesis 1:3-5". */

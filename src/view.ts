@@ -7,10 +7,12 @@ import {
 	Segment,
 	buildContents,
 	loadPassage,
-	parseSefariaUrl,
+	parseSefariaTarget,
 	plainTextOf,
 	quoteWithReference,
 	sefariaUrl,
+	sheetFromResponse,
+	sheetUrl,
 	stripHebrewMarks,
 	textWithReference,
 } from "./refs";
@@ -23,7 +25,8 @@ type Entry =
 	| { kind: "text"; ref: string }
 	| { kind: "search"; query: string }
 	| { kind: "library"; path: string[] }
-	| { kind: "book"; title: string };
+	| { kind: "book"; title: string }
+	| { kind: "sheet"; id: number; title?: string };
 
 interface Suggestion {
 	kind: "ref" | "book" | "search";
@@ -68,6 +71,7 @@ export class SefariaView extends ItemView {
 		const cur = this.current();
 		if (cur?.kind === "text") return cur.ref;
 		if (cur?.kind === "book") return cur.title;
+		if (cur?.kind === "sheet") return cur.title ?? `Sheet ${cur.id}`;
 		return "Sefaria";
 	}
 
@@ -158,7 +162,7 @@ export class SefariaView extends ItemView {
 			"--sefaria-he-custom": custom ? `"${custom}"` : "serif",
 		});
 		const marks = `${s.showVowels}/${s.showCantillation}`;
-		if (this.renderedMarks !== null && marks !== this.renderedMarks && this.current()?.kind === "text") {
+		if (this.renderedMarks !== null && marks !== this.renderedMarks && ["text", "sheet"].includes(this.current()?.kind ?? "")) {
 			void this.render();
 		}
 		this.renderedMarks = marks;
@@ -176,12 +180,17 @@ export class SefariaView extends ItemView {
 		await this.navigate({ kind: "text", ref });
 	}
 
+	async openSheet(id: number): Promise<void> {
+		await this.navigate({ kind: "sheet", id });
+	}
+
 	/** Resolve free text: a Sefaria URL, a reference, a book title, or search words. */
 	async openQuery(raw: string): Promise<void> {
 		const query = raw.trim();
 		if (!query) return;
-		const fromUrl = parseSefariaUrl(query);
-		if (fromUrl) return this.openRef(fromUrl);
+		const target = parseSefariaTarget(query);
+		if (target?.kind === "sheet") return this.openSheet(target.id);
+		if (target) return this.openRef(target.ref);
 		const token = ++this.renderToken;
 		this.showLoading(`Looking up “${query}”…`);
 		try {
@@ -248,6 +257,9 @@ export class SefariaView extends ItemView {
 				case "book":
 					await this.renderBook(entry.title, token);
 					break;
+				case "sheet":
+					await this.renderSheet(entry.id, token);
+					break;
 			}
 		} catch (e) {
 			if (token !== this.renderToken) return;
@@ -272,6 +284,13 @@ export class SefariaView extends ItemView {
 			const btn = box.createEl("button", { text: `Search all texts for “${entry.ref}”` });
 			btn.addEventListener("click", () => void this.navigate({ kind: "search", query: entry.ref }));
 		}
+		if (entry.kind === "sheet") {
+			box.createDiv({ text: "Private sheets can't be opened here: the reader has no Sefaria login." });
+			box.createEl("a", {
+				text: "Open the sheet on Sefaria",
+				attr: { href: sheetUrl(entry.id), "data-external": "1" },
+			});
+		}
 	}
 
 	private renderHome(): void {
@@ -280,7 +299,7 @@ export class SefariaView extends ItemView {
 		home.createEl("p", {
 			text: "Type a reference (Berakhot 2a, Genesis 1:1-5, בראשית א), a title, or any words to search the library.",
 		});
-		home.createEl("p", { text: "Links to sefaria.org texts in your notes open here." });
+		home.createEl("p", { text: "Links to sefaria.org texts and source sheets in your notes open here." });
 		const row = home.createDiv({ cls: "sefaria-chips" });
 		for (const ref of ["Genesis 1", "Berakhot 2a", "Pirkei Avot 1", "Mishneh Torah, Repentance 1"]) {
 			row.createEl("a", { cls: "sefaria-chip", text: ref, attr: { "data-open-ref": ref, href: "#" } });
@@ -371,6 +390,77 @@ export class SefariaView extends ItemView {
 		} else {
 			body.scrollTop = 0;
 		}
+	}
+
+	/**
+	 * A source sheet: each library source keeps the text exactly as the author left it on the sheet,
+	 * numbered in sheet order, with the same copy icon and menu as a segment (quoted with its Sefaria link).
+	 */
+	private async renderSheet(id: number, token: number): Promise<void> {
+		this.showLoading(`Loading sheet ${id}…`);
+		const sheet = sheetFromResponse(await this.plugin.api.getSheet(id));
+		if (token !== this.renderToken) return;
+
+		this.history[this.pos] = { kind: "sheet", id, title: sheet.title };
+		const s = this.plugin.settings;
+		const body = this.bodyEl;
+		body.empty();
+
+		const head = body.createDiv({ cls: "sefaria-head" });
+		const titles = head.createDiv({ cls: "sefaria-titles" });
+		titles.createDiv({ cls: "sefaria-title", text: sheet.title, attr: { dir: "auto" } });
+		titles.createDiv({ cls: "sefaria-sheet-label", text: `Source sheet ${id}` });
+		if (sheet.summary) {
+			body.createDiv({ cls: "sefaria-sheet-summary", text: sheet.summary, attr: { dir: "auto" } });
+		}
+
+		const wrap = body.createDiv({ cls: "sefaria-text sefaria-sheet" });
+		let n = 0;
+		for (const item of sheet.items) {
+			n++;
+			if (item.kind === "source") {
+				const src = wrap.createDiv({ cls: "sefaria-sheet-source" });
+				const ref = src.createDiv({ cls: "sefaria-sheet-ref" });
+				ref.createEl("a", { text: item.ref, attr: { href: "#", "data-open-ref": item.ref, "aria-label": `Open ${item.ref} in the reader` } });
+				if (item.heRef) ref.createSpan({ cls: "sefaria-sheet-ref-he", text: item.heRef, attr: { dir: "rtl", lang: "he" } });
+				const seg = this.renderSegment(src, { ref: item.ref, label: String(n), he: item.he, en: item.en }, s.showVowels, s.showCantillation);
+				if (!item.he && !item.en) {
+					seg.querySelector(".sefaria-seg-cols")?.createDiv({ cls: "sefaria-status", text: "The sheet has no text for this source." });
+				}
+			} else if (item.kind === "text") {
+				const el = wrap.createDiv({ cls: "sefaria-seg sefaria-sheet-own" });
+				el.createDiv({ cls: "sefaria-seg-side" }).createSpan({ cls: "sefaria-sheet-num", text: String(n) });
+				const cols = el.createDiv({ cls: "sefaria-seg-cols" });
+				if (item.he) cols.createDiv({ cls: "sefaria-he", attr: { dir: "rtl", lang: "he" } }).appendChild(sanitizeHTMLToDom(item.he));
+				if (item.en) cols.createDiv({ cls: "sefaria-en", attr: { dir: "ltr", lang: "en" } }).appendChild(sanitizeHTMLToDom(item.en));
+			} else if (item.kind === "own" || item.kind === "comment") {
+				const el = wrap.createDiv({ cls: `sefaria-seg sefaria-sheet-${item.kind}` });
+				el.createDiv({ cls: "sefaria-seg-side" }).createSpan({ cls: "sefaria-sheet-num", text: String(n) });
+				el.createDiv({ cls: "sefaria-seg-cols sefaria-sheet-free", attr: { dir: "auto" } }).appendChild(sanitizeHTMLToDom(item.html));
+			} else if (item.kind === "media") {
+				const el = wrap.createDiv({ cls: "sefaria-seg sefaria-sheet-media" });
+				el.createDiv({ cls: "sefaria-seg-side" }).createSpan({ cls: "sefaria-sheet-num", text: String(n) });
+				const cols = el.createDiv({ cls: "sefaria-seg-cols" });
+				if (/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(item.url)) {
+					cols.createEl("img", { attr: { src: item.url, alt: "Image from the sheet" } });
+				} else {
+					cols.createEl("a", { text: "Media on the sheet (opens in the browser)", attr: { href: item.url, "data-external": "1" } });
+				}
+			}
+		}
+		if (n === 0) body.createDiv({ cls: "sefaria-status", text: "This sheet has no sources." });
+
+		const foot = body.createDiv({ cls: "sefaria-foot" });
+		foot.createDiv({
+			cls: "sefaria-version",
+			text: "Texts as the sheet's author left them; click a reference to read it in context.",
+		});
+		foot.createEl("a", {
+			cls: "sefaria-external",
+			text: "Open the sheet on Sefaria",
+			attr: { href: sheetUrl(id), "data-external": "1" },
+		});
+		body.scrollTop = 0;
 	}
 
 	private renderSegment(parent: HTMLElement, seg: Segment, vowels: boolean, cantillation: boolean): HTMLElement {
@@ -652,10 +742,13 @@ export class SefariaView extends ItemView {
 		// Links inside Sefaria's own text: cross-references carry data-ref or a site-relative href.
 		const dataRef = a.getAttribute("data-ref");
 		const href = a.getAttribute("href") ?? "";
-		const inner = dataRef || (href.startsWith("/") ? parseSefariaUrl("https://www.sefaria.org" + href) : parseSefariaUrl(href));
+		const abs = href.startsWith("/") ? "https://www.sefaria.org" + href : href;
+		const link = dataRef ? { kind: "text" as const, ref: dataRef } : parseSefariaTarget(abs);
 		evt.preventDefault();
-		if (inner) {
-			void this.openRef(inner);
+		if (link?.kind === "sheet") {
+			void this.openSheet(link.id);
+		} else if (link) {
+			void this.openRef(link.ref);
 		} else if (/^https?:/i.test(href)) {
 			this.plugin.openExternal(href);
 		}
@@ -840,7 +933,7 @@ export class SefariaView extends ItemView {
 	private queueSuggest(): void {
 		if (this.suggestTimer !== null) window.clearTimeout(this.suggestTimer);
 		const query = this.inputEl.value.trim();
-		if (query.length < 2 || parseSefariaUrl(query)) {
+		if (query.length < 2 || parseSefariaTarget(query)) {
 			this.suggestToken++;
 			this.closeSuggest();
 			return;
