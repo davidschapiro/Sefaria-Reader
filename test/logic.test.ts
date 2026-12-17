@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { SefariaApi, TextResponse } from "../src/api";
-import { buildContents, flattenSection, loadPassage, parseSefariaTarget, parseSefariaUrl, parseSheetUrl, sheetFromResponse, sheetUrl, plainTextOf, quoteWithReference, referenceLink, sectionLabels, sefariaUrl, stripHebrewMarks, textWithReference } from "../src/refs";
+import { buildContents, flattenSection, loadPassage, parseSefariaTarget, parseSefariaUrl, parseSheetUrl, sheetFromResponse, sheetUrl, plainTextOf, quoteWithReference, angleBrackets, referenceLink, sectionLabels, sefariaUrl, stripHebrewMarks, textWithReference } from "../src/refs";
 
 test("parseSefariaUrl accepts text links and rejects site pages", () => {
 	assert.equal(parseSefariaUrl("https://www.sefaria.org/Genesis.1.1?lang=bi&with=all"), "Genesis.1.1");
@@ -54,6 +54,25 @@ test("quoteWithReference quotes every line, Hebrew and English in one quote", ()
 	);
 	assert.equal(quoteWithReference("", "Only English", "Genesis 1:1"), "> Only English\n> [(Genesis 1:1)](https://www.sefaria.org/Genesis.1.1)");
 	assert.equal(quoteWithReference("עברית", "", "Genesis 1:1"), "> עברית\n> [(Genesis 1:1)](https://www.sefaria.org/Genesis.1.1)");
+});
+
+test("angleBrackets turns a translator's square brackets into angle brackets", () => {
+	assert.equal(
+		angleBrackets("What is implied by [the term,] communal prayer? One [person] prays aloud and all [the others] listen."),
+		"What is implied by \u27E8the term,\u27E9 communal prayer? One \u27E8person\u27E9 prays aloud and all \u27E8the others\u27E9 listen."
+	);
+	assert.equal(angleBrackets("[Ten are required] because"), "\u27E8Ten are required\u27E9 because");
+	assert.equal(angleBrackets("a lone [ stays"), "a lone [ stays");
+	assert.equal(angleBrackets("so does a lone ]"), "so does a lone ]");
+	assert.equal(angleBrackets("no brackets"), "no brackets");
+});
+
+test("quoteWithReference converts brackets only when asked, never in the reference link", () => {
+	const ref = "Mishneh Torah, Prayer and the Priestly Blessing 8:4";
+	const link = "[(Mishneh Torah, Prayer and the Priestly Blessing 8:4)](https://www.sefaria.org/Mishneh_Torah,_Prayer_and_the_Priestly_Blessing.8.4)";
+	assert.equal(quoteWithReference("", "One [person] prays", ref), "> One [person] prays\n> " + link);
+	assert.equal(quoteWithReference("", "One [person] prays", ref, true), "> One \u27E8person\u27E9 prays\n> " + link);
+	assert.equal(quoteWithReference("עשרה [זכרים]", "", ref, true), "> עשרה \u27E8זכרים\u27E9\n> " + link);
 });
 
 test("stripHebrewMarks removes cantillation and vowels independently", () => {
