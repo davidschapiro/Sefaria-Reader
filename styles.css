@@ -316,6 +316,67 @@
 	display: inline;
 }
 
+/* ---- source sheets ---- */
+.sefaria-sheet-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.sefaria-sheet-summary {
+	color: var(--text-muted);
+	margin-bottom: 12px;
+}
+.sefaria-sheet-source,
+.sefaria-sheet .sefaria-sheet-own,
+.sefaria-sheet .sefaria-sheet-comment,
+.sefaria-sheet .sefaria-sheet-media {
+	margin-top: 14px;
+}
+.sefaria-sheet-ref {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 2px 12px;
+	font-weight: var(--font-semibold);
+	padding: 0 6px 4px 2.6em;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.sefaria-sheet-ref a {
+	color: var(--text-normal);
+	text-decoration: none;
+}
+.sefaria-sheet-ref a:hover {
+	color: var(--text-accent);
+}
+.sefaria-sheet-ref-he {
+	font-family: var(--sefaria-he-font);
+	font-weight: normal;
+	color: var(--text-muted);
+}
+.sefaria-sheet-num {
+	padding-top: 0.35em;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
+}
+.sefaria-sheet-free {
+	font-size: var(--sefaria-en-size);
+	line-height: 1.55;
+}
+.sefaria-sheet-free p,
+.sefaria-sheet .sefaria-en p,
+.sefaria-sheet .sefaria-he p {
+	margin: 0 0 0.4em;
+}
+.sefaria-sheet-comment .sefaria-sheet-free {
+	color: var(--text-muted);
+	font-style: italic;
+}
+.sefaria-sheet-media img {
+	max-width: 100%;
+	height: auto;
+	border-radius: var(--radius-s, 4px);
+}
+
 /* ---- footer ---- */
 .sefaria-foot {
 	margin-top: 24px;

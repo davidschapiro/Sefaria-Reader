@@ -22,17 +22,18 @@ This plugin is powered by Sefaria's open API but was not developed by Sefaria.
 - **Vowels and cantillation** can each be switched off. Text you copy matches what is displayed.
 - **Copy helpers.** The copy icon under each segment number copies Hebrew, English and a linked reference, e.g. `[(Hosea 12:14)](https://www.sefaria.org/Hosea.12.14)`, in one click, as a Markdown quote with `> ` on every line. Click a segment number (or right-click a segment) to copy the Hebrew, the English, both, the reference, or a Markdown link. Poetry keeps its line breaks. Ordinary select-and-copy works too.
 - **Footnotes** in translations expand when you click their marker.
+- **Source sheets.** Links to sheets (`voices.sefaria.org/sheets/763659`, or the older `www.sefaria.org/sheets/…`) open in the reader too, also when pasted into the search bar. Each source is numbered and shows its text exactly as the sheet's author left it, in the reader's layout. The copy icon copies a source as a Markdown quote with its linked reference; clicking the reference opens the full text in context. Only public and unlisted sheets: the plugin has no Sefaria login, so private sheets can't be opened.
 
 ## Usage
 
 - Ribbon icon or command **Sefaria Reader: Open reader**.
 - Command **Sefaria Reader: Open selection or link at cursor**, also in the editor's right-click menu when text is selected.
-- `obsidian://sefaria?ref=Genesis.1.1` opens a reference from outside Obsidian.
-- Links to Sefaria sheets, topics and other site pages still open in the browser. Link interception can be turned off in the settings.
+- `obsidian://sefaria?ref=Genesis.1.1` opens a reference from outside Obsidian, `obsidian://sefaria?sheet=763659` a source sheet.
+- Links to Sefaria topics and other site pages still open in the browser. Link interception can be turned off in the settings.
 
 ## Network use
 
-The plugin needs an internet connection. It sends requests only to `https://www.sefaria.org/api/` (texts, name lookup, search, table of contents). No account, no API key, no telemetry. Nothing is written to your vault.
+The plugin needs an internet connection. It sends requests only to `https://www.sefaria.org/api/` (texts, name lookup, search, table of contents, source sheets). Images that an author put on a source sheet load from where Sefaria stores them (`storage.googleapis.com`). No account, no API key, no telemetry. Nothing is written to your vault.
 
 The plugin writes to the clipboard only when you click a copy icon or choose one of the copy commands on a segment. It never reads the clipboard.
 

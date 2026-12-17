@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { SefariaApi, TextResponse } from "../src/api";
-import { buildContents, flattenSection, loadPassage, parseSefariaUrl, plainTextOf, quoteWithReference, referenceLink, sectionLabels, sefariaUrl, stripHebrewMarks, textWithReference } from "../src/refs";
+import { buildContents, flattenSection, loadPassage, parseSefariaTarget, parseSefariaUrl, parseSheetUrl, sheetFromResponse, sheetUrl, plainTextOf, quoteWithReference, referenceLink, sectionLabels, sefariaUrl, stripHebrewMarks, textWithReference } from "../src/refs";
 
 test("parseSefariaUrl accepts text links and rejects site pages", () => {
 	assert.equal(parseSefariaUrl("https://www.sefaria.org/Genesis.1.1?lang=bi&with=all"), "Genesis.1.1");
@@ -136,4 +136,39 @@ test("sectionLabels and buildContents", () => {
 	assert.equal(c.children?.[1].children?.[0].ref, "Guide, Part 1, Introduction");
 	assert.deepEqual(c.children?.[1].children?.[1].sections?.map((s) => s.ref), ["Guide, Part 1 1", "Guide, Part 1 2"]);
 	assert.equal(c.children?.[1].children?.[1].label, "Chapters");
+});
+
+test("parseSheetUrl reads sheet numbers from voices and www links", () => {
+	assert.equal(parseSheetUrl("https://voices.sefaria.org/sheets/763659"), 763659);
+	assert.equal(parseSheetUrl("https://www.sefaria.org/sheets/763659?lang=bi"), 763659);
+	assert.equal(parseSheetUrl("https://www.sefaria.org/sheets/763659.4"), 763659);
+	assert.equal(parseSheetUrl("https://sefaria.org.il/sheets/12/"), 12);
+	assert.equal(parseSheetUrl("https://voices.sefaria.org/sheets/new"), null);
+	assert.equal(parseSheetUrl("https://voices.sefaria.org/topics/shabbat"), null);
+	assert.equal(parseSheetUrl("https://example.org/sheets/12"), null);
+	assert.equal(parseSheetUrl("https://www.sefaria.org/Genesis.1.1"), null);
+	assert.equal(sheetUrl(763659), "https://voices.sefaria.org/sheets/763659");
+	assert.deepEqual(parseSefariaTarget("https://voices.sefaria.org/sheets/5"), { kind: "sheet", id: 5 });
+	assert.deepEqual(parseSefariaTarget("https://www.sefaria.org/Genesis.1.1"), { kind: "text", ref: "Genesis.1.1" });
+	assert.equal(parseSefariaTarget("https://voices.sefaria.org/Genesis.1.1"), null);
+});
+
+test("sheetFromResponse keeps sheet order and the author's text", () => {
+	const sheet = sheetFromResponse({
+		id: 7,
+		title: "<b>Counting</b> &amp; ten",
+		sources: [
+			{ ref: "Berakhot 21b:4", heRef: "ברכות כ״א ב:ד׳", text: { he: "<p>וְכֵן</p>", en: "<p></p>" } },
+			{ outsideText: "<p>Mordechai Berachot 48a</p>" },
+			{ outsideText: "<p>&nbsp;</p>" },
+			{ outsideBiText: { he: "<p>שלום</p>", en: "<p>Hello</p>" } },
+			{ comment: "<p>Ask: why ten?</p>" },
+			{ media: "https://storage.googleapis.com/x/1.png" },
+			{ media: "javascript:alert(1)" },
+		],
+	});
+	assert.equal(sheet.title, "Counting & ten");
+	assert.deepEqual(sheet.items.map((i) => i.kind), ["source", "own", "text", "comment", "media"]);
+	assert.deepEqual(sheet.items[0], { kind: "source", ref: "Berakhot 21b:4", heRef: "ברכות כ״א ב:ד׳", he: "<p>וְכֵן</p>", en: "" });
+	assert.equal(sheetFromResponse({ id: 3, sources: [] }).title, "Sheet 3");
 });

@@ -218,3 +218,34 @@ test("View: library browsing and suggestions", async () => {
 	mkdirSync("/tmp/snap", { recursive: true });
 	writeFileSync("/tmp/snap/talmud.html", el.outerHTML);
 });
+
+test("View: a source sheet, numbered, with per-source copy as quote", async () => {
+	const { view, el } = makeView();
+	await view.onOpen();
+	await view.openQuery("https://voices.sefaria.org/sheets/763659");
+	assert.equal(el.querySelector(".sefaria-title")!.textContent, "Counting to ten");
+	assert.equal(view.getDisplayText(), "Counting to ten");
+	const nums = [...q(el, ".sefaria-seg-num"), ...q(el, ".sefaria-sheet-num")].map((n) => Number(n.textContent)).sort((a, b) => a - b);
+	assert.deepEqual(nums, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+	assert.deepEqual(q(el, ".sefaria-sheet-ref a").slice(0, 2).map((a) => a.textContent), ["Berakhot 21b:4-5", "Megillah 23b:4-8"]);
+	assert.ok(el.querySelector(".sefaria-sheet-own")!.textContent!.includes("Mordechai Berachot 48a"));
+	assert.ok(el.querySelector(".sefaria-sheet-media img"));
+	mkdirSync("/tmp/snap", { recursive: true });
+	writeFileSync("/tmp/snap/sheet.html", el.outerHTML);
+
+	let copied = "";
+	Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async (t: string) => { copied = t; } } } });
+	click(q(el, ".sefaria-seg-copy")[1]); await new Promise((r) => setTimeout(r, 10));
+	assert.match(copied, /^> .*מַתְנִי׳/);
+	assert.ok(copied.includes("> MISHNA:"));
+	assert.ok(copied.endsWith("> [(Megillah 23b:4-8)](https://www.sefaria.org/Megillah.23b.4-8)"));
+
+	// the reference opens the full text in the reader; Back returns to the sheet
+	click(q(el, ".sefaria-sheet-ref a")[0]); await new Promise((r) => setTimeout(r, 1500));
+	assert.equal(el.querySelector(".sefaria-title")!.textContent, "Berakhot 21b:4-5");
+	await view.go(-1);
+	assert.equal(el.querySelector(".sefaria-title")!.textContent, "Counting to ten");
+
+	await view.openSheet(999999999);
+	assert.match(el.querySelector(".sefaria-error")!.textContent!, /Couldn't find sheet/);
+});
