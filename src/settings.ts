@@ -27,6 +27,7 @@ export interface SefariaReaderSettings {
 	showVowels: boolean;
 	showCantillation: boolean;
 	interceptLinks: boolean;
+	angleBrackets: boolean;
 }
 
 export const DEFAULT_SETTINGS: SefariaReaderSettings = {
@@ -38,6 +39,7 @@ export const DEFAULT_SETTINGS: SefariaReaderSettings = {
 	showVowels: true,
 	showCantillation: false,
 	interceptLinks: true,
+	angleBrackets: true,
 };
 
 export class SefariaSettingTab extends PluginSettingTab {
@@ -89,6 +91,14 @@ export class SefariaSettingTab extends PluginSettingTab {
 				desc: "Display te'amim in biblical text. Copied text matches what is displayed.",
 				aliases: ["te'amim", "trope", "accents"],
 				control: { type: "toggle", key: "showCantillation" },
+			},
+			{
+				name: "Angle brackets in copied quotes",
+				desc:
+					"When copying as a quote, a translator's square brackets become angle brackets: " +
+					"\"One [person] prays\" is copied as \"One \u27E8person\u27E9 prays\", so it doesn't look like link syntax in your notes.",
+				aliases: ["square brackets", "copy"],
+				control: { type: "toggle", key: "angleBrackets" },
 			},
 			{
 				name: "Hebrew text size",

@@ -772,7 +772,8 @@ export class SefariaView extends ItemView {
 		return quoteWithReference(
 			this.plainText(seg.querySelector(".sefaria-he")),
 			this.plainText(seg.querySelector(".sefaria-en")),
-			seg.getAttribute("data-ref") ?? ""
+			seg.getAttribute("data-ref") ?? "",
+			this.plugin.settings.angleBrackets
 		);
 	}
 
@@ -794,7 +795,7 @@ export class SefariaView extends ItemView {
 		copy("Copy English", en);
 		if (he && en) copy("Copy both", `${he}\n${en}`);
 		copy("Copy both with reference", textWithReference(he, en, ref));
-		copy("Copy as quote with reference", quoteWithReference(he, en, ref));
+		copy("Copy as quote with reference", quoteWithReference(he, en, ref, this.plugin.settings.angleBrackets));
 		menu.addSeparator();
 		copy("Copy reference", ref);
 		copy("Copy link", `[${ref}](${sefariaUrl(ref)})`);

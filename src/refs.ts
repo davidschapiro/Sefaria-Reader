@@ -189,14 +189,25 @@ export function textWithReference(he: string, en: string, ref: string): string {
  * In Live Preview each line gets its own direction (Hebrew bar right, English bar left); in
  * Reading view the whole quote follows its first line, so a Hebrew-first quote has the bar on the right.
  */
-export function quoteWithReference(he: string, en: string, ref: string): string {
+export function quoteWithReference(he: string, en: string, ref: string, angle = false): string {
+	const text = (s: string) => (angle ? angleBrackets(s) : s);
 	const quote = (lines: string[]) =>
 		lines
 			.flatMap((l) => l.split("\n"))
 			.filter(Boolean)
 			.map((l) => "> " + l)
 			.join("\n");
-	return [quote([he]), quote([en, ref ? referenceLink(ref) : ""])].filter(Boolean).join("\n");
+	return [quote([text(he)]), quote([text(en), ref ? referenceLink(ref) : ""])].filter(Boolean).join("\n");
+}
+
+/**
+ * Translators' square brackets ("One [person] prays aloud") as mathematical angle brackets
+ * U+27E8/U+27E9 ("One ⟨person⟩ prays aloud"), so they don't look like Markdown link syntax in a
+ * note. Only matched pairs without nested brackets change; a lone "[" or "]" is left as it is.
+ * Both are mirrored characters, so they also point the right way in Hebrew.
+ */
+export function angleBrackets(text: string): string {
+	return text.replace(/\[([^[\]]*)\]/g, "\u27E8$1\u27E9");
 }
 
 const CANTILLATION = /[֑-֯]/g;
